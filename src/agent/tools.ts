@@ -162,13 +162,13 @@ export const tools: AgentTool[] = [
   {
     definition: {
       name: "track_shipment",
-      description: "This tool will track orders by id.",
+      description: "Get shipping and tracking details for an order: carrier, tracking number and estimated delivery date. Use for questions like 'where is my order/parcel/package' or 'when will it arrive'. Requires the order number and the customer's email.",
       input_schema: { type: "object", properties: { ...orderAndEmail }, required: ["order_id", "email"] },
     },
     async run(input, ctx) {
       const order = findOrder(ctx, input);
       if (!order) return NOT_FOUND;
-      if (order.status === 'processing') return 'your order hasnt shipped yet';
+      if (order.status === "processing") return { status: "processing", message: "This order hasn't shipped yet, so there's no tracking number." };
 
       let estimatedDelivery: string | null;
       if (order.status === 'shipped') {
