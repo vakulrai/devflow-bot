@@ -1,0 +1,29 @@
+{
+  "name": "devflow-bot",
+  "version": "0.1.0",
+  "description": "GitHub webhooks, RAG chatbot, support agent and a multi-agent store notifier with Claude. Learning project.",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "ingest": "tsx src/rag/ingest.ts",
+    "test": "tsx --test src/**/*.test.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "simulate": "tsx scripts/simulate-store.ts",
+    "mini": "tsx scripts/mini-agents.ts",
+    "mini:raw": "tsx scripts/mini-agents.ts --raw"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@huggingface/transformers": "^4.3.2",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.9.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  }
+}

@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Support assistant</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #f4f4f5; color: #18181b;
+           display: grid; place-items: center; min-height: 100vh; }
+    .chat { width: min(560px, 100vw); height: min(720px, 100vh); background: #fff; display: flex;
+            flex-direction: column; border-radius: 12px; box-shadow: 0 4px 24px rgb(0 0 0 / .08); overflow: hidden; }
+    header { padding: 14px 18px; border-bottom: 1px solid #e4e4e7; font-weight: 600; }
+    #log { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+    .msg { max-width: 85%; padding: 9px 13px; border-radius: 12px; white-space: pre-wrap; }
+    .user { align-self: flex-end; background: #2563eb; color: #fff; }
+    .bot { align-self: flex-start; background: #f4f4f5; }
+    .sources { font-size: 12px; color: #71717a; margin-top: 4px; }
+    .handover { font-size: 12px; color: #b45309; margin-top: 4px; }
+    form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid #e4e4e7; }
+    input { flex: 1; padding: 10px 12px; border: 1px solid #d4d4d8; border-radius: 8px; font: inherit; }
+    button { padding: 10px 16px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+  </style>
+</head>
+<body>
+  <div class="chat">
+    <header>Support assistant <a href="/agent.html" style="float:right;font-weight:400;font-size:13px">Try the agent (Lesson 3) →</a></header>
+    <div id="log"></div>
+    <form id="form">
+      <input id="q" placeholder="Ask about returns, shipping or warranty..." autocomplete="off" required />
+      <button id="send">Send</button>
+    </form>
+  </div>
+
+  <script>
+    const log = document.getElementById("log");
+    const form = document.getElementById("form");
+    const input = document.getElementById("q");
+    const send = document.getElementById("send");
+    const history = []; // sent with every request so follow-up questions work
+
+    addMessage("bot", "Hi! Ask me anything about returns, shipping or warranty.");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const question = input.value.trim();
+      if (!question) return;
+
+      addMessage("user", question);
+      input.value = "";
+      send.disabled = true;
+
+      try {
+        console.log("[step 5] index.html → sending POST /chat", { question, history });
+        const res = await fetch("/chat", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ question, history }),
+        });
+        const data = await res.json();
+        console.log("[step 13] index.html ← received", data);
+        if (!res.ok) throw new Error(data.error || "Request failed");
+
+        const bubble = addMessage("bot", data.answer);
+        if (data.sources.length) {
+          addNote(bubble, "sources", "Sources: " + data.sources.map((s) => `${s.source} › ${s.heading}`).join(", "));
+        }
+        if (data.needsHuman) {
+          addNote(bubble, "handover", "A team member will follow up. (In a real project: create a ticket or notify Slack here.)");
+        }
+        history.push({ role: "user", content: question }, { role: "assistant", content: data.answer });
+      } catch (err) {
+        addMessage("bot", "Sorry, something went wrong: " + err.message);
+      } finally {
+        send.disabled = false;
+        input.focus();
+      }
+    });
+
+    // textContent, never innerHTML: model output and user input are untrusted (XSS).
+    function addMessage(role, text) {
+      const div = document.createElement("div");
+      div.className = "msg " + role;
+      div.textContent = text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+      return div;
+    }
+
+    function addNote(bubble, className, text) {
+      const note = document.createElement("div");
+      note.className = className;
+      note.textContent = text;
+      bubble.appendChild(note);
+    }
+  </script>
+</body>
+</html>

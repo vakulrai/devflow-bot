@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Support agent</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #f4f4f5; color: #18181b;
+           display: grid; place-items: center; min-height: 100vh; }
+    .wrap { display: grid; grid-template-columns: minmax(0, 560px) 260px; gap: 16px; padding: 16px; width: min(860px, 100vw); }
+    .chat { height: min(720px, 92vh); background: #fff; display: flex; flex-direction: column;
+            border-radius: 12px; box-shadow: 0 4px 24px rgb(0 0 0 / .08); overflow: hidden; }
+    header { padding: 14px 18px; border-bottom: 1px solid #e4e4e7; font-weight: 600; }
+    header a { float: right; font-weight: 400; font-size: 13px; }
+    #log { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+    .msg { max-width: 85%; padding: 9px 13px; border-radius: 12px; white-space: pre-wrap; }
+    .user { align-self: flex-end; background: #2563eb; color: #fff; }
+    .bot { align-self: flex-start; background: #f4f4f5; }
+    details.tool { align-self: flex-start; max-width: 92%; font-size: 12px; background: #faf5ff;
+                   border: 1px solid #e9d5ff; border-radius: 8px; padding: 6px 10px; color: #6b21a8; }
+    details.tool.err { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    details.tool summary { cursor: pointer; font-family: ui-monospace, monospace; }
+    details.tool pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; color: #3f3f46; }
+    .meta { align-self: flex-start; font-size: 11px; color: #71717a; }
+    form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid #e4e4e7; }
+    input { flex: 1; padding: 10px 12px; border: 1px solid #d4d4d8; border-radius: 8px; font: inherit; }
+    button { padding: 10px 16px; border: 0; border-radius: 8px; background: #2563eb; color: #fff; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: default; }
+    aside { background: #fff; border-radius: 12px; padding: 14px 16px; font-size: 13px; align-self: start;
+            box-shadow: 0 4px 24px rgb(0 0 0 / .08); }
+    aside h2 { font-size: 14px; margin: 0 0 8px; }
+    aside code { font-size: 12px; }
+    aside ul { padding-left: 18px; margin: 6px 0 12px; }
+    aside li { margin-bottom: 6px; }
+    @media (max-width: 760px) { .wrap { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="chat">
+      <header>Support agent <a href="/">← Lesson 2 chatbot</a></header>
+      <div id="log"></div>
+      <form id="form">
+        <input id="q" placeholder="e.g. I want to return my cable, order NW-1001" autocomplete="off" required />
+        <button id="send">Send</button>
+      </form>
+    </div>
+    <aside>
+      <h2>Test orders</h2>
+      <ul>
+        <li><code>NW-1001</code> alice@example.com<br />headphones (opened) + cable, 10 days ago</li>
+        <li><code>NW-1002</code> bob@example.com<br />laptop, 45 days ago</li>
+        <li><code>NW-1003</code> alice@example.com<br />phone case, not delivered yet</li>
+        <li><code>NW-1004</code> carol@example.com<br />gift card + final-sale watch</li>
+      </ul>
+      <h2>Purple boxes</h2>
+      <p style="margin:6px 0 0">Each one is a tool the agent called. Click to see the input Claude chose and the result your code returned.</p>
+    </aside>
+  </div>
+
+  <script>
+    const log = document.getElementById("log");
+    const form = document.getElementById("form");
+    const input = document.getElementById("q");
+    const send = document.getElementById("send");
+    const history = [];
+
+    addMessage("bot", "Hi! I can check orders, explain our policies and start returns. What can I help with?");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const message = input.value.trim();
+      if (!message) return;
+
+      addMessage("user", message);
+      input.value = "";
+      send.disabled = true;
+      const thinking = addMessage("bot", "Working…");
+
+      try {
+        console.log("[A1] agent.html → sending POST /agent", { message, history });
+        const res = await fetch("/agent", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ message, history }),
+        });
+        const data = await res.json();
+        console.log("[A5] agent.html ← received", data);
+        thinking.remove();
+        if (!res.ok) throw new Error(data.error || "Request failed");
+
+        // Show every tool call the agent made, in order, before its answer.
+        for (const step of data.steps) addToolStep(step);
+        addMessage("bot", data.answer);
+        addMeta(`${data.turns} model call(s), ${data.steps.length} tool call(s)${data.stoppedEarly ? " · stopped early" : ""}`);
+
+        history.push({ role: "user", content: message }, { role: "assistant", content: data.answer });
+      } catch (err) {
+        thinking.remove();
+        addMessage("bot", "Sorry, something went wrong: " + err.message);
+      } finally {
+        send.disabled = false;
+        input.focus();
+      }
+    });
+
+    // textContent only: model output and user input are untrusted.
+    function addMessage(role, text) {
+      const div = document.createElement("div");
+      div.className = "msg " + role;
+      div.textContent = text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+      return div;
+    }
+
+    function addToolStep(step) {
+      const box = document.createElement("details");
+      box.className = "tool" + (step.isError ? " err" : "");
+      const summary = document.createElement("summary");
+      summary.textContent = (step.isError ? "⚠ " : "⚙ ") + step.tool + "(" + JSON.stringify(step.input) + ")";
+      const pre = document.createElement("pre");
+      pre.textContent = "→ " + JSON.stringify(step.result, null, 2);
+      box.append(summary, pre);
+      log.appendChild(box);
+    }
+
+    function addMeta(text) {
+      const div = document.createElement("div");
+      div.className = "meta";
+      div.textContent = text;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+  </script>
+</body>
+</html>
