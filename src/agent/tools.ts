@@ -159,4 +159,35 @@ export const tools: AgentTool[] = [
       return results.length ? results : { result: "Nothing relevant found in the help docs." };
     },
   },
+  {
+    definition: {
+      name: "track_shipment",
+      description: "This tool will track orders by id.",
+      input_schema: { type: "object", properties: { ...orderAndEmail }, required: ["order_id", "email"] },
+    },
+    async run(input, ctx) {
+      const order = findOrder(ctx, input);
+      if (!order) return NOT_FOUND;
+      if (order.status === 'processing') return 'your order hasnt shipped yet';
+
+      let estimatedDelivery: string | null;
+      if (order.status === 'shipped') {
+        const today = ctx.today ?? new Date();
+        const deliveryDate = new Date(today);
+        deliveryDate.setDate(deliveryDate.getDate() + 2);
+        estimatedDelivery = deliveryDate.toISOString().slice(0, 10);
+      } else if (order.status === 'delivered') {
+        estimatedDelivery = order.deliveredAt ?? null;
+      } else {
+        estimatedDelivery = null;
+      }
+
+      return {
+        carrier: "UPS",
+        tracking_number: "1Z" + order.id.replace("NW-", "") + "US",
+        status: order.status,
+        estimated_delivery: estimatedDelivery,
+      };
+    },
+  },
 ];
