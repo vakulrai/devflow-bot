@@ -26,6 +26,7 @@ import { runAgent, type ModelCall, type Tool } from "../agent/loop.js";
 import type { StoreEvent } from "./events.js";
 import type { Notification, Notifier } from "./google-chat.js";
 import type { StoreApi } from "./store-api.js";
+import { promotions } from "./promotions.js";
 
 // Everything the team's tools can use while handling ONE event.
 export type TeamContext = {
@@ -118,6 +119,42 @@ const customerTools: Tool<TeamContext>[] = [
 ];
 
 // ---------------------------------------------------------------------------
+// Specialist 3: Promotions analyst
+// ---------------------------------------------------------------------------
+
+const PROMOTIONS_ANALYST_PROMPT = [
+  "You are the promotions analyst for the sales team's online store.",
+  "Use your tool to get active promotions and only report codes it returned (never invent codes).",
+  "Reply with the best 1-2 codes for the product's category, including % off and expiry.",
+  "Clearly state if there is no active promotion for the category."
+].join("\n");
+
+const promotionTools: Tool<TeamContext>[] = [
+  {
+    definition: {
+      name: "get_active_promotions",
+      description: "Get active promotions for a given product category. Use this to find current discounts.",
+      input_schema: {
+        type: "object",
+        properties: { category: { type: "string", description: "Product category, e.g. 'smartphones'" } },
+        required: ["category"],
+      },
+    },
+    run: async (input) => {
+      // TODO 3: return the promotions that are
+      //   a) NOT expired:   expiresAt >= today   (today = new Date().toISOString().slice(0, 10))
+      //   b) for this category OR storewide:  p.category === input.category || p.category === null
+      // If none match, return { result: "No active promotions for this category." }
+      const today = new Date().toISOString().slice(0, 10);
+      const activePromotions = promotions.filter(p =>
+        p.expiresAt >= today && (p.category === input.category || p.category === null)
+      );
+      return activePromotions.length ? activePromotions : { result: "No active promotions for this category." };
+    },
+  },
+];
+
+// ---------------------------------------------------------------------------
 // The orchestrator and its tools (two of which ARE the specialists)
 // ---------------------------------------------------------------------------
 
@@ -167,13 +204,16 @@ export const ORCHESTRATOR_PROMPT = [
   "Your job:",
   "1. Find out what you need from your specialists: ask_product_analyst (product facts, stock, related products)",
   "   and ask_customer_analyst (who the customer is, how valuable). Ask each one clear question; you can ask both at once.",
+  "   Use ask_promotions_analyst to check promotions only after ask_product_analyst has learned the product's category;",
+  "   ask it about promotions for that category.",
   "2. Decide urgency. HIGH if any of: purchase total over $500, a HIGH-value customer, or LOW STOCK on the product.",
   "   Otherwise NORMAL.",
   "3. Call send_notification exactly once with a short, useful message for the sales team.",
   "   Call skip_notification instead only if there is truly nothing worth telling the team.",
   "",
   "Message style: headline under 80 characters; details of 2-4 short lines with the key numbers;",
-  "one concrete suggested action (e.g. a follow-up offer naming a related product). No contact details.",
+  "one concrete suggested action (e.g. a follow-up offer naming a related product). If a promotion applies,",
+  "include its code in the suggested action. Never invent a code. No contact details.",
 ].join("\n");
 
 export const orchestratorTools: Tool<TeamContext>[] = [
@@ -190,6 +230,13 @@ export const orchestratorTools: Tool<TeamContext>[] = [
     description: "Ask the customer analyst about a customer: who they are, past carts, total spend, value tier.",
     system: CUSTOMER_ANALYST_PROMPT,
     tools: customerTools,
+  }),
+  specialistAsTool({
+    toolName: "ask_promotions_analyst",
+    agentName: "promotions-analyst",
+    description: "Ask the promotions analyst when there is a product category to check for active promotions.x",
+    system: PROMOTIONS_ANALYST_PROMPT,
+    tools: promotionTools,
   }),
   {
     definition: {
